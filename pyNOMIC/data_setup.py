@@ -444,10 +444,10 @@ class FourierMean(object):
 
         hdul = fits.open(files[i])
         if len(cutout) != 4:
-            img = hdul[0].data[0]
+            img = hdul[0].data
         else:
-            img = hdul[0].data[0][cutout[0]:cutout[1],
-                                  cutout[2]:cutout[3]]
+            img = hdul[0].data[cutout[0]:cutout[1],
+                               cutout[2]:cutout[3]]
         hdul.close()
     
         # Compute 2D Fast Fourier Transform

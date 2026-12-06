@@ -853,6 +853,14 @@ class SubtractBackground(object):
         ----------------------
         index: integer
             File index to process from 'files'
+        Returns:
+        ----------------------
+        chopsub_stds: 8 x 1D numpy array
+            Standard deviations of the chop subtracted images
+            per each channel
+        backsub_stds: 8 x 1D numpy array
+            Standard deviations of the background subtracted images
+            per each channel
         """     
 
         (subtracted_dir, raw_files, psf_subtracted_files, chops, channel_edges,
@@ -977,8 +985,6 @@ class RegisterFrames(object):
         ----------------------
         files: list or array 
             List of file paths, sorted 
-        subtracted_dir: string/Path object
-            Directory where images are read from
         aligned_dir: string/Path object
             Directory where aligned images will be saved
         padding: integer tuple
@@ -1048,13 +1054,13 @@ class RegisterFrames(object):
             Airy disk fit parameters if airy disk fitting is enabled.
         """
 
-        (files, subtracted_dir, aligned_dir, badmap, starmask,
+        (files, aligned_dir, badmap, starmask,
          padding, center_padding, px, py, wx, wy, reference,
          first_maximum, maxima, windowsize, alignment_method, 
          interp_method, actmax, boxcar, save_files) = self.params
 
         # Open file
-        hdul = fits.open(os.path.join(subtracted_dir, "subtracted_"+files[i].name))
+        hdul = fits.open(files[i].name)
         frame = hdul[0].data
         array_shape = np.shape(frame)
         hdul.close()
@@ -1786,9 +1792,15 @@ def subtract_background(raw_files, psf_subtracted_files, chops, channel_edges=[1
         Default value is 50 threads.
 
     Returns:
-    ----------------------    
-    subtracted_dir: string/Path object
-        Directory where subtracted images are saved
+    ----------------------
+    subtracted_files: list or array 
+        List of file paths to subtracted images, sorted
+    chopsub_stds: len(files) x 8 x 1D numpy array
+        Standard deviations of the chop subtracted images
+        per each channel
+    backsub_stds: len(files) x 8 x 1D numpy array
+        Standard deviations of the background subtracted images
+        per each channel
     """
     
     # Create directory to save files
@@ -1822,9 +1834,14 @@ def subtract_background(raw_files, psf_subtracted_files, chops, channel_edges=[1
                                              range(len(raw_files))),
                                    total=len(raw_files), desc = "Subtracting backgrounds..."))
 
-    return np.asarray(chopsub_stds), np.asarray(backsub_stds)
+    # Get file paths
+    subtracted_files = sorted(list(pathlib.Path(str(subtracted_dir)).rglob('*.fits')))
+    subtracted_files = np.asarray([a for a in subtracted_files if a.name[0]!='.'\
+                                   and str(a.parent)==subtracted_dir])
 
-def frame_registration(files, subtracted_dir, maxima=None, badmap=None, starmask=None,
+    return subtracted_files, np.asarray(chopsub_stds), np.asarray(backsub_stds)
+
+def frame_registration(files, maxima=None, badmap=None, starmask=None,
                        alignment_method="fitting", interp_method="cubic", windowsize=20,
                        stellar_temp=5778, actmax=False, model_trefoil=True, boxcar=False,
                        save_files=True, prefix='', parallel_mode="processors",
@@ -1838,8 +1855,6 @@ def frame_registration(files, subtracted_dir, maxima=None, badmap=None, starmask
     ----------------------
     files: list or array 
         List of file paths, sorted 
-    subtracted_dir: string/Path object
-        Directory where images are read from
     maxima (optional): float tuple array
         Tuples encoding location of the PSF in the images
     badmap (optional): 2D image array
@@ -1903,14 +1918,14 @@ def frame_registration(files, subtracted_dir, maxima=None, badmap=None, starmask
     print("Creating alignment grid ...")    
 
     # Create directory to save files
-    root_dir = os.path.dirname(subtracted_dir)
+    root_dir = os.path.dirname(os.path.dirname(raw_files[0]))
     aligned_dir = os.path.join(root_dir, prefix+'aligned')
     if not os.path.exists(aligned_dir):
         os.makedirs(aligned_dir)
 
     # Open two frames (of different chop states)
-    hdul = fits.open(os.path.join(subtracted_dir, "subtracted_"+files[0].name))
-    hdul2 = fits.open(os.path.join(subtracted_dir, "subtracted_"+files[1].name))
+    hdul = fits.open(files[0])
+    hdul2 = fits.open(files[1])
     
     first_frame = hdul[0].data
     sec_frame = hdul2[0].data
@@ -1932,19 +1947,6 @@ def frame_registration(files, subtracted_dir, maxima=None, badmap=None, starmask
         first_maximum = maxima[0]
         sec_maximum = maxima[1]
 
-    first_bound = (int(first_maximum[0])+windowsize) - array_shape[0]
-    sec_bound = (int(sec_maximum[0])+windowsize) - array_shape[0]
-    if (first_bound < 0) & (first_bound > (2*windowsize - array_shape[0])):
-        first_bound = 0
-    elif (first_bound <= (2*windowsize  - array_shape[0])):
-        first_bound = int(maximum[0]) - windowsize
-    if (sec_bound < 0) & (sec_bound > (2*windowsize - array_shape[0])):
-        sec_bound = 0
-    elif (sec_bound <= (2*windowsize  - array_shape[0])):
-        sec_bound = int(maximum[0]) - windowsize
-    first_maximum[0] -= first_bound
-    sec_maximum[0] -= sec_bound
-
     hdul.close()
     hdul2.close()
 
@@ -1960,14 +1962,27 @@ def frame_registration(files, subtracted_dir, maxima=None, badmap=None, starmask
     wy = np.linspace(0, 2*windowsize-1, 2*windowsize)
     wx, wy = np.meshgrid(wx, wy)
 
-    # Get cutouts of PSFs in both frames
-    first_cutout=first_frame[(int(first_maximum[0])-windowsize):(int(first_maximum[0])+windowsize),
-                             (int(first_maximum[1])-windowsize):(int(first_maximum[1])+windowsize)]
-    sec_cutout = sec_frame[(int(sec_maximum[0])-windowsize):(int(sec_maximum[0])+windowsize),
-                           (int(sec_maximum[1])-windowsize):(int(sec_maximum[1])+windowsize)]
-
     if actmax is False:
-            
+
+        first_bound = (int(first_maximum[0])+windowsize) - array_shape[0]
+        sec_bound = (int(sec_maximum[0])+windowsize) - array_shape[0]
+        if (first_bound < 0) & (first_bound > (2*windowsize - array_shape[0])):
+            first_bound = 0
+        elif (first_bound <= (2*windowsize  - array_shape[0])):
+            first_bound = int(maximum[0]) - windowsize
+        if (sec_bound < 0) & (sec_bound > (2*windowsize - array_shape[0])):
+            sec_bound = 0
+        elif (sec_bound <= (2*windowsize  - array_shape[0])):
+            sec_bound = int(maximum[0]) - windowsize
+        first_maximum[0] -= first_bound
+        sec_maximum[0] -= sec_bound
+
+        # Get cutouts of PSFs in both frames
+        first_cutout=first_frame[(int(first_maximum[0])-windowsize):(int(first_maximum[0])+windowsize),
+                                 (int(first_maximum[1])-windowsize):(int(first_maximum[1])+windowsize)]
+        sec_cutout = sec_frame[(int(sec_maximum[0])-windowsize):(int(sec_maximum[0])+windowsize),
+                               (int(sec_maximum[1])-windowsize):(int(sec_maximum[1])+windowsize)]
+                
         wvl_interp, relative_flux = hf.calculate_expected_flux(stellar_temp)
         
         # Fit an airy disk to the PSF of the first frame
@@ -1977,7 +1992,7 @@ def frame_registration(files, subtracted_dir, maxima=None, badmap=None, starmask
 
         empirical_psf = hf.EmpiricalPSF(wvl_interp, relative_flux, ravel=False,
                                         model_trefoil=True, model_ghost=True,
-                                                 model_bloom=True)
+                                        model_bloom=True)
 
         reference = empirical_psf((wx, wy), *lbtfit)
                 
@@ -2087,7 +2102,7 @@ def frame_registration(files, subtracted_dir, maxima=None, badmap=None, starmask
     # Align the rest of the images
     #if __name__ == "__main__":
     with parallel_func(threadcount, initializer=initializer) as pool:
-        offsets, imgfits = zip(*tqdm(pool.imap(RegisterFrames((files, subtracted_dir, aligned_dir,
+        offsets, imgfits = zip(*tqdm(pool.imap(RegisterFrames((files, aligned_dir,
                                                                badmap, starmask, padding,
                                                                center_padding, px, py, wx, wy,
                                                                reference, first_maximum, maxima,
