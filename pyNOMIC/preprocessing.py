@@ -1060,7 +1060,7 @@ class RegisterFrames(object):
          interp_method, actmax, boxcar, save_files) = self.params
 
         # Open file
-        hdul = fits.open(files[i].name)
+        hdul = fits.open(files[i])
         frame = hdul[0].data
         array_shape = np.shape(frame)
         hdul.close()
@@ -1918,7 +1918,7 @@ def frame_registration(files, maxima=None, badmap=None, starmask=None,
     print("Creating alignment grid ...")    
 
     # Create directory to save files
-    root_dir = os.path.dirname(os.path.dirname(raw_files[0]))
+    root_dir = os.path.dirname(os.path.dirname(files[0]))
     aligned_dir = os.path.join(root_dir, prefix+'aligned')
     if not os.path.exists(aligned_dir):
         os.makedirs(aligned_dir)
@@ -2031,6 +2031,7 @@ def frame_registration(files, maxima=None, badmap=None, starmask=None,
         else:
             raise ValueError("Invalid alignment method")
     else:
+        reference = None
         first_offset = np.asarray([maxima[0][1] - int(maxima[0][1]),
                                    maxima[0][0] - int(maxima[0][0])])
         sec_offset = np.asarray([maxima[1][1] - int(maxima[1][1]),
@@ -2116,7 +2117,9 @@ def frame_registration(files, maxima=None, badmap=None, starmask=None,
     offsets = np.concatenate((np.asarray([(first_offset[0], first_offset[1]),
                                           (sec_offset[0], sec_offset[1])]),
                               np.asarray(offsets)))
-    if alignment_method == "fitting":
+    if actmax is True:
+        imgfits = None
+    elif alignment_method == "fitting":
         imgfits = np.concatenate((np.asarray([reffit, sec_reffit]),
                               np.asarray(imgfits)))
     else:

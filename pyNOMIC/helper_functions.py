@@ -18,6 +18,7 @@ from astropy.convolution import (convolve_fft,
                                  Gaussian1DKernel,
                                  Gaussian2DKernel,
                                  Ring2DKernel)
+from astropy.utils.exceptions import AstropyDeprecationWarning
 
 from scipy.stats import linregress
 from scipy.special import j1
@@ -2083,3 +2084,5 @@ def stellar_flux_density(wavelengths, distance, stellar_radius, stellar_temp):
 def ignore_warnings():
 
     warnings.filterwarnings("ignore", category=RuntimeWarning)
+    warnings.filterwarnings("ignore", category=DeprecationWarning)
+    warnings.filterwarnings("ignore", category=AstropyDeprecationWarning)
