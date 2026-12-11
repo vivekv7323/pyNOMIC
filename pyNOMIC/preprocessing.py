@@ -330,7 +330,7 @@ class PSFSubRedux(object):
         (psf_subtracted_dir, files, chops, maxima, failcodes,
          reffits, lbtfits, badmap, flats, wvl_interp,
          relative_flux, windowsize, fit_reject_criterion,
-         nbg, smooth, residual_handling) = self.params
+         nbg, smooth, remove_trefoil, residual_handling) = self.params
 
         # Open image and get array shape
         unsubtracted = fits.open(files[i])
@@ -355,15 +355,15 @@ class PSFSubRedux(object):
         if (np.isin(0, failcodes[fit_indices]) |\
             np.isin(1, failcodes[fit_indices])):
 
+            lbtfit = np.nanmean(lbtfits[fit_indices], axis=0)
+
             # Get origin of the PSF in the frame
             origin = (int(maximum[1])-windowsize+lbtfit[5],
                       int(maximum[0])-windowsize+lbtfit[6])
 
-            lbtfit = np.nanmean(lbtfits[fit_indices], axis=0)
-
             empirical_psf = hf.EmpiricalPSF(wvl_interp, relative_flux, ravel=False,
-                                            model_trefoil=np.isin(False,
-                                                                  np.isnan(lbtfits[fit_indices])),
+                                            model_trefoil=~np.isin(True,
+                                                                  np.isnan(lbtfit[:14])),
                                             model_ghost=False, model_bloom=False)
             
             psf_model = empirical_psf((nx, ny), *lbtfit[:5], origin[0], origin[1], *lbtfit[7:])
@@ -1441,7 +1441,8 @@ def subtract_psfs(files, chops, stellar_temp,
                                                            reffits, lbtfits, badmap,
                                                            flats, wvl_interp, relative_flux,
                                                            windowsize, fit_reject_criterion,
-                                                           nbg, smooth, residual_handling)),
+                                                           nbg, smooth, remove_trefoil,
+                                                           residual_handling)),
                                               failed_indices), total=len(failed_indices),
                                     desc="Subtracting failed PSFs..."))
             

@@ -552,7 +552,7 @@ def create_badmap(files, sigma=1, smooth=30, edge_cut=3, growth=1,
 def setup_data(obj, raw_dir, double_side=False, start_frame=None, end_frame = None,
                skip_target_check=False, recalc_para_angles=False, correct_linearity=True,
                frame_median_limit = 28000, cold_stop_crop=0, ncoadds=2,
-               parallel_mode="threads", threadcount=50):
+               parallel_mode="threads", root_dir=None, threadcount=50):
     """
     Sets up data by reading parameters from the fits headers and
     creating high pass frames for chop identification. For double sided
@@ -608,8 +608,9 @@ def setup_data(obj, raw_dir, double_side=False, start_frame=None, end_frame = No
         para_angles: 1D numpy array
             List of parallactic angles corresponding to the file list.
     """
-    
-    root_dir = os.path.dirname(raw_dir)
+
+    if root_dir is None:
+        root_dir = os.path.dirname(raw_dir)
     
     # directory for all files
     files = sorted(list(pathlib.Path(str(raw_dir)).rglob('*.fits')))
